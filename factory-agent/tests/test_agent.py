@@ -1,18 +1,30 @@
 import datetime
-
 import pytest
+import httpx
+
 from factory_agent import sensor_reading
-from factory_agent.agent import Agent
+from factory_agent.agent import Agent, BACKEND_URL
 from factory_agent.machine import Machine
 
+class FakeResponse:
+    def __init__(self, data: dict):
+        self.data = data
+        self.status_code = 201
+    
+    def json(self):
+        return self.data
+    
+def fake_httpx_post(url, json, timeout):
+    return FakeResponse(json)
 
+def fake_httpx_post_error(url, json, timeout):
+    raise httpx.ConnectError("Connection Error")
 
 def test_init_agent():
     agent = Agent()
     
     assert len(agent.sensor_readings) == 0
     assert len(agent.machines) == 0
-    
 
 def test_add_machine():
     machine1 = Machine("Maschine01", "Lift", 65.3, "running", 3600)
@@ -26,7 +38,6 @@ def test_add_machine():
     assert agent.machines[1] == machine2
     assert len(agent.machines) == 2
 
-
 def test_create_sensor_reading():
     agent = Agent()
     machine = Machine("Maschine01", "Lift", 65.3, "running", 3600)
@@ -34,7 +45,6 @@ def test_create_sensor_reading():
     data = agent.create_sensor_reading(
         machine
     )
-    
     assert isinstance(data, sensor_reading.SensorReading)
     assert data.machine_id == "Maschine01"
     assert data.machine_type == "Lift"
@@ -44,7 +54,6 @@ def test_create_sensor_reading():
     assert data.error_code is None
     assert data.timestamp == datetime.datetime(2026, 9, 15, 0, 0)
     
-        
 def test_collect_sensor_readings():
     machine1 = Machine("Maschine01", "Lift", 65.3, "running", 3600)
     machine2 = Machine("Maschine02", "robotic arm", 60.0, "running", 2100)
@@ -132,10 +141,97 @@ def test_run_cycle_marks_overheated_machine_before_collecting_reading():
     assert len(current_readings) == 1
     assert len(agent.sensor_readings) == 1
     
-
     
+def test_send_sensor_readings_to_backend_returns_success_result(monkeypatch):
+    monkeypatch.setattr(
+        "factory_agent.agent.httpx.post",
+        fake_httpx_post
+    )
+    agent = Agent()
+    machine = Machine(
+        "Machine077",
+        "Lift",
+        67,
+        "running",
+        2500
+    )
+    agent.add_machine(machine)
+    current_sensor_readings = agent.run_cycle()
+    results = agent.send_sensor_readings_to_backend(
+        BACKEND_URL,
+        current_sensor_readings,
+    )
     
-
+    assert len(results) == 1
+    assert results[0]["http_status_code"] == 201
+    assert results[0]["error"] is None
+    assert results[0]["response_body"]["machine_id"] == "Machine077"
     
+def test_send_sensor_readings_to_backend_handles_network_error(monkeypatch):
+    monkeypatch.setattr(
+        "factory_agent.agent.httpx.post",
+        fake_httpx_post_error
+    )
+    agent = Agent()
+    machine = Machine(
+        "Machine077",
+        "Lift",
+        67,
+        "running",
+        2500
+    )
+    agent.add_machine(machine)
+    current_sensor_readings = agent.run_cycle()
+    results = agent.send_sensor_readings_to_backend(
+        BACKEND_URL,
+        current_sensor_readings,
+    )
+    assert len(results) == 1
+    assert results[0]["http_status_code"] is None
+    assert results[0]["response_body"] is None
+    assert isinstance(results[0]["error"], httpx.ConnectError)
+    assert str(results[0]["error"]) == "Connection Error"
+    
+def test_send_sensor_readings_continues_after_network_error(monkeypatch):
+    monkeypatch.setattr(
+       "factory_agent.agent.httpx.post",
+        fake_httpx_post_error 
+    )
+    agent = Agent()
+    machine_01 = Machine(
+        "Machine077",
+        "Lift",
+        67,
+        "running",
+        2500
+    )
+    machine_02 = Machine(
+        "Machine2034",
+        "Robotic arm",
+        55,
+        "running",
+        20002
+    )
+    agent.add_machine(machine_01)
+    agent.add_machine(machine_02)
+    current_sensor_readings = agent.run_cycle()
+    results = agent.send_sensor_readings_to_backend(
+        BACKEND_URL,
+        current_sensor_readings,
+    )
+    
+    assert len(results) == 2
+    
+    assert results[0]["http_status_code"] is None
+    assert results[1]["http_status_code"] is None
+    
+    assert results[0]["response_body"] is None
+    assert results[1]["response_body"] is None
+    
+    assert isinstance(results[0]["error"], httpx.ConnectError)
+    assert isinstance(results[1]["error"], httpx.ConnectError)
+    
+    assert str(results[0]["error"]) == "Connection Error"
+    assert str(results[1]["error"]) == "Connection Error"
     
     

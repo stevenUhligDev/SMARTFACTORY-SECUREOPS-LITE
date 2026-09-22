@@ -101,3 +101,15 @@
 - The API now supports the basic Create and Read flow for sensor readings.
 
 - 25 automated tests are currently passing.
+
+- The Factory Agent can now send sensor readings to the FastAPI backend using HTTPX.
+
+- A complete local data flow from machine simulation to backend storage has been tested successfully.
+
+- HTTP communication uses a configurable backend URL and a request timeout.
+
+- Network errors are handled without stopping the processing of remaining sensor readings.
+
+- Agent HTTP behavior is tested with pytest `monkeypatch` and test doubles without requiring a running backend.
+
+- 28 automated tests are currently passing.

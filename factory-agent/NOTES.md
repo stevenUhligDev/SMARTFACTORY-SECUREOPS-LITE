@@ -56,7 +56,7 @@ Responsibilities:
 - collects current sensor readings
 - keeps a history of collected readings
 - runs a simulation cycle with `run_cycle()`
-- sends sensor readings to the backend using HTTPX
+- currently sends sensor readings to the backend using HTTPX
 - collects the result of every HTTP request
 - continues processing remaining readings after network errors
 
@@ -65,6 +65,40 @@ Current cycle order:
 1. advance registered machines
 2. check for overheating
 3. collect sensor readings
+
+## Application Runner
+
+A dedicated `runner.py` now acts as the application entry point for the Factory Agent.
+
+Its responsibility is orchestration, not domain logic.
+
+Current application flow:
+
+1. create a `Machine`
+2. create an `Agent`
+3. register the machine in the agent
+4. execute `run_cycle()`
+5. receive the current sensor readings
+6. send the readings to the backend
+7. receive the transmission results
+
+The runner uses a `main()` function as the explicit application entry point.
+
+The guard:
+
+`if __name__ == "__main__":`
+
+ensures that `main()` is executed only when the runner is started directly.
+
+Importing `factory_agent.runner` does not start the pipeline and does not send HTTP requests.
+
+This avoids unintended side effects when the module is imported by other Python code or tests.
+
+The runner has been verified manually against the running FastAPI backend.
+
+A complete local flow now works:
+
+`Machine -> Agent -> SensorReading -> HTTPX -> FastAPI -> Pydantic -> In-Memory Storage`
 
 ## Backend Communication
 
@@ -149,6 +183,10 @@ Retry logic, logging, and monitoring are planned for later project stages.
 - network errors are stored in the result structure
 - processing continues when multiple readings fail to send
 - HTTP calls are isolated with pytest `monkeypatch`
+
+Current complete test suite:
+
+- 28 tests passing
 
 ## HTTP Testing
 
@@ -239,10 +277,15 @@ Learning:
 
 A replacement function used with `monkeypatch` must accept the arguments used by the original call.
 
+
 ## Current Learning Focus
 
 - object-oriented responsibilities
 - separation of concerns
+- application orchestration
+- Python module entry points
+- `__name__` and `__main__`
+- side effects during imports
 - Python lists and dictionaries
 - JSON serialization
 - HTTP client communication
@@ -253,26 +296,49 @@ A replacement function used with `monkeypatch` must accept the arguments used by
 - pytest monkeypatch
 - component tests
 - integration tests
+- debugging with VS Code
 - robust batch processing
 
 ## Planned Refactoring
 
-The current implementation intentionally keeps the first complete data flow simple.
+The complete local end-to-end flow is now working.
 
-After the complete data pipeline is working, responsibilities should be reviewed and separated where useful.
+This is the planned point to begin targeted refactoring before Docker adds additional infrastructure complexity.
 
-Possible later improvements:
+### Factory Agent
 
-- separate HTTP client responsibility from `Agent`
-- move configuration such as backend URLs outside the Python module
-- replace result dictionaries with a dedicated result type if useful
-- introduce logging
-- introduce monitoring
-- evaluate retry behavior
+The `Agent` currently has responsibilities for both machine/reading coordination and HTTP communication.
+
+The next refactoring candidate is to separate backend communication into a dedicated component, for example a backend client.
+
+Target responsibility split:
+
+- `Machine` -> state and domain logic
+- `SensorReading` -> reading data
+- `Agent` -> machine and reading coordination
+- backend client -> HTTP communication and transport error handling
+- `runner.py` -> application orchestration
+
+The exact class and module names should be decided during the refactoring and not introduced only for abstraction's sake.
+
+### Backend
+
+After the Factory Agent refactoring, the backend should be reviewed.
+
+Possible later separation:
+
+- application setup
+- Pydantic models
+- storage
+- routes
+
+The backend should remain simple until the separation provides a clear maintenance or testing benefit.
 
 ## Next Steps
 
-- test communication with additional HTTP response cases
-- connect the current Agent workflow more directly to the complete pipeline
-- document the complete Agent-to-Backend flow
-- refactor responsibilities after the end-to-end data flow is stable
+1. commit the application-runner milestone
+2. refactor HTTP communication out of `Agent`
+3. run the complete regression test suite
+4. review and refactor backend responsibilities
+5. verify the end-to-end pipeline again
+6. start Docker and Docker Compose only after the current architecture is stable

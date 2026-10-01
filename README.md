@@ -88,9 +88,7 @@
 
 - Invalid sensor readings with missing required fields are rejected with status code `422`.
 
-- Tests cover machine behavior, sensor reading creation, reading collection, history handling, run cycle behavior, dictionary conversion, JSON serialization, API health checks, successful reading submission, and validation errors.
-
-- The backend now stores validated sensor readings temporarily in memory.
+- The backend stores validated sensor readings temporarily in memory.
 
 - `GET /readings` is implemented and returns the currently stored sensor readings.
 
@@ -98,18 +96,23 @@
 
 - API tests use a pytest fixture to keep the in-memory storage isolated between tests.
 
-- The API now supports the basic Create and Read flow for sensor readings.
+- The API supports the basic Create and Read flow for sensor readings.
 
-- 25 automated tests are currently passing.
-
-- The Factory Agent can now send sensor readings to the FastAPI backend using HTTPX.
-
-- A complete local data flow from machine simulation to backend storage has been tested successfully.
+- The Factory Agent can send sensor readings to the FastAPI backend using HTTPX.
 
 - HTTP communication uses a configurable backend URL and a request timeout.
 
 - Network errors are handled without stopping the processing of remaining sensor readings.
 
 - Agent HTTP behavior is tested with pytest `monkeypatch` and test doubles without requiring a running backend.
+
+- A dedicated `runner.py` now acts as the application entry point and orchestrates one complete local pipeline cycle.
+
+- The runner creates and registers machines, executes `run_cycle()`, sends the resulting sensor readings to the backend, and receives 
+transmission results.
+
+- `main()` and the `if __name__ == "__main__"` guard ensure that the pipeline starts only when the runner is executed directly and does not trigger HTTP requests when the module is only imported.
+
+- A complete local end-to-end data flow from machine simulation to FastAPI backend storage has been verified successfully.
 
 - 28 automated tests are currently passing.
